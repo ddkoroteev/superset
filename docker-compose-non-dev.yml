@@ -32,8 +32,6 @@ x-superset-volumes:
 x-common-build: &common-build
   context: .
   target: dev
-  cache_from:
-    - apache/superset-cache:3.10-slim-trixie
 
 services:
   redis:
@@ -74,6 +72,9 @@ services:
       superset-init:
         condition: service_completed_successfully
     volumes: *superset-volumes
+    environment:
+      # Allow calling the local row-actions-mock service from the browser (CSP connect-src).
+      SUPERSET_CONFIG_PATH: /app/docker/superset_config_row_actions_mock.py
 
   superset-init:
     container_name: superset_init
@@ -92,6 +93,8 @@ services:
         condition: service_started
     user: "root"
     volumes: *superset-volumes
+    environment:
+      SUPERSET_CONFIG_PATH: /app/docker/superset_config_row_actions_mock.py
     healthcheck:
       disable: true
 
@@ -111,6 +114,8 @@ services:
         condition: service_completed_successfully
     user: "root"
     volumes: *superset-volumes
+    environment:
+      SUPERSET_CONFIG_PATH: /app/docker/superset_config_row_actions_mock.py
     healthcheck:
       test:
         [
@@ -134,8 +139,22 @@ services:
         condition: service_completed_successfully
     user: "root"
     volumes: *superset-volumes
+    environment:
+      SUPERSET_CONFIG_PATH: /app/docker/superset_config_row_actions_mock.py
     healthcheck:
       disable: true
+
+  row-actions-mock:
+    build:
+      context: ./docker/row-actions-mock
+    container_name: row_actions_mock
+    restart: unless-stopped
+    ports:
+      - 5055:5055
+    environment:
+      # Allow Superset UI origin by default in local docker setups.
+      - CORS_ORIGINS=http://localhost:8088
+      - PORT=5055
 
 volumes:
   superset_home:

@@ -33,6 +33,7 @@ import {
   BinaryQueryObjectFilterClause,
   Column,
   ContextMenuFilters,
+  ContextMenuRowAction,
   ensureIsArray,
   FeatureFlag,
   getChartMetadataRegistry,
@@ -55,6 +56,7 @@ import { getMenuAdjustedY } from '../utils';
 import { DrillBySubmenu } from '../DrillBy/DrillBySubmenu';
 import DrillDetailModal from '../DrillDetail/DrillDetailModal';
 import { MenuItemTooltip } from '../DisabledMenuItemTooltip';
+import { RowActionModal } from './RowActions/RowActionModal';
 
 export enum ContextMenuItem {
   CrossFilter,
@@ -156,6 +158,9 @@ const ChartContextMenu = (
   const [drillModalIsOpen, setDrillModalIsOpen] = useState(false);
   const [drillByColumn, setDrillByColumn] = useState<Column>();
   const [showDrillByModal, setShowDrillByModal] = useState(false);
+  const [rowActionModalIsOpen, setRowActionModalIsOpen] = useState(false);
+  const [selectedRowAction, setSelectedRowAction] =
+    useState<ContextMenuRowAction>();
 
   const closeContextMenu = useCallback(() => {
     setVisible(false);
@@ -249,6 +254,7 @@ const ChartContextMenu = (
     ?.behaviors?.includes(Behavior.InteractiveChart);
 
   let itemsCount = 0;
+  const rowActions = ensureIsArray(filters?.rowActions?.actions);
   if (showCrossFilters) {
     itemsCount += 1;
   }
@@ -257,6 +263,10 @@ const ChartContextMenu = (
   }
   if (showDrillBy) {
     itemsCount += 1;
+  }
+  if (rowActions.length > 0) {
+    // Add 1 for the "Actions" header item
+    itemsCount += rowActions.length + 1;
   }
   if (itemsCount === 0) {
     itemsCount = 1; // "No actions" appears if no actions in menu
@@ -378,6 +388,28 @@ const ChartContextMenu = (
     });
   }
 
+  if (rowActions.length > 0) {
+    if (menuItems.length > 0) {
+      menuItems.push({ key: 'divider-row-actions', type: 'divider' as const });
+    }
+    menuItems.push({
+      key: 'row-actions-header',
+      label: t('Actions'),
+      disabled: true,
+    });
+
+    rowActions.forEach((action, index) => {
+      menuItems.push({
+        key: `row-action-${index}`,
+        label: action.title || action.action_id,
+        onClick: () => {
+          setSelectedRowAction(action);
+          setRowActionModalIsOpen(true);
+        },
+      });
+    });
+  }
+
   const open = useCallback(
     (clientX: number, clientY: number, filters?: ContextMenuFilters) => {
       const adjustedY = getMenuAdjustedY(clientY, itemsCount);
@@ -423,6 +455,11 @@ const ChartContextMenu = (
         trigger={['click']}
         onOpenChange={value => {
           setVisible(value);
+          // When the dropdown is dismissed (click outside / ESC), make sure we
+          // notify the parent so it can reset its "inContextMenu" guard.
+          if (!value) {
+            onClose();
+          }
         }}
         open={visible}
       >
@@ -463,6 +500,14 @@ const ChartContextMenu = (
             canDownload={canDownload}
           />
         )}
+      <RowActionModal
+        show={rowActionModalIsOpen}
+        rowAction={selectedRowAction}
+        onHide={() => {
+          setRowActionModalIsOpen(false);
+          setSelectedRowAction(undefined);
+        }}
+      />
     </>,
     document.body,
   );

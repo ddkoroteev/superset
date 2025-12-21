@@ -51,41 +51,115 @@ export const loadDatasetOptions = async (
   pageSize: number,
   excludeDatasetIds: number[] = [],
 ) => {
-  const query = rison.encode({
-    columns: ['id', 'table_name', 'database.database_name', 'schema'],
-    filters: [{ col: 'table_name', opr: 'ct', value: search }],
-    page,
-    page_size: pageSize,
-    order_column: 'table_name',
-    order_direction: 'asc',
-  });
-  return cachedSupersetGet({
-    endpoint: `/api/v1/dataset/?q=${query}`,
-  })
-    .then((response: JsonResponse) => {
-      const filteredResult = response.json.result.filter(
-        (item: Dataset) => !excludeDatasetIds.includes(item.id),
-      );
+  const columns = ['id', 'table_name', 'database.database_name', 'schema'];
 
-      const list: {
-        label: string | ReactNode;
-        value: string | number;
-        table_name: string;
-      }[] = filteredResult.map((item: Dataset) => ({
-        ...item,
-        label: DatasetSelectLabel(item),
-        value: item.id,
-        table_name: item.table_name,
-      }));
-      return {
-        data: list,
-        totalCount: response.json.count ?? 0,
-      };
-    })
-    .catch(async error => {
-      const errorMessage = getErrorMessage(await getClientErrorObject(error));
-      throw new Error(errorMessage);
+  const fetchByColumn = async (col: string) => {
+    const query = rison.encode({
+      columns,
+      filters: [{ col, opr: 'ct', value: search }],
+      page,
+      page_size: pageSize,
+      order_column: 'table_name',
+      order_direction: 'asc',
     });
+    return cachedSupersetGet({
+      endpoint: `/api/v1/dataset/?q=${query}`,
+    });
+  };
+
+  const fetchDatabaseIdsByName = async (term: string) => {
+    const query = rison.encode({
+      columns: ['id', 'database_name'],
+      filters: [{ col: 'database_name', opr: 'ct', value: term }],
+      page: 0,
+      page_size: 10,
+      order_column: 'database_name',
+      order_direction: 'asc',
+    });
+    const resp = await cachedSupersetGet({
+      endpoint: `/api/v1/database/?q=${query}`,
+    });
+    const ids = (resp.json?.result ?? [])
+      .map((item: { id?: number }) => item.id)
+      .filter((id: unknown): id is number => typeof id === 'number');
+    return ids;
+  };
+
+  const fetchByDatabaseId = async (databaseId: number) => {
+    const query = rison.encode({
+      columns,
+      filters: [{ col: 'database', opr: 'rel_o_m', value: databaseId }],
+      page,
+      page_size: pageSize,
+      order_column: 'table_name',
+      order_direction: 'asc',
+    });
+    return cachedSupersetGet({
+      endpoint: `/api/v1/dataset/?q=${query}`,
+    });
+  };
+
+  try {
+    const trimmed = search.trim();
+    const responses: JsonResponse[] = [];
+
+    if (!trimmed) {
+      responses.push(await fetchByColumn('table_name'));
+    } else {
+      // Users often search by schema or database/connection name, not only by table_name.
+      // The dataset API does not allow filtering by `database.database_name`, so we
+      // resolve databases via the database API and then fetch datasets by relation.
+      const datasetPromises = [fetchByColumn('table_name'), fetchByColumn('schema')];
+      const databaseIdsPromise = fetchDatabaseIdsByName(trimmed).catch(() => []);
+
+      responses.push(...(await Promise.all(datasetPromises)));
+
+      const databaseIds = await databaseIdsPromise;
+      if (databaseIds.length) {
+        const datasetByDbResponses = await Promise.all(
+          databaseIds.slice(0, 3).map(fetchByDatabaseId),
+        );
+        responses.push(...datasetByDbResponses);
+      }
+    }
+
+    const byId = new Map<number, Dataset>();
+    const counts: number[] = [];
+    responses.forEach((resp: JsonResponse) => {
+      counts.push(resp.json.count ?? 0);
+      resp.json.result.forEach((item: Dataset) => {
+        byId.set(item.id, item);
+      });
+    });
+
+    const filteredResult = Array.from(byId.values())
+      .filter(item => !excludeDatasetIds.includes(item.id))
+      .sort((a, b) => (a.table_name || '').localeCompare(b.table_name || ''));
+
+    const list: {
+      label: string | ReactNode;
+      value: string | number;
+      table_name: string;
+      schema?: string;
+      database_name?: string;
+    }[] = filteredResult.map((item: Dataset) => ({
+      ...item,
+      label: DatasetSelectLabel(item),
+      value: item.id,
+      table_name: item.table_name,
+      schema: item.schema,
+      database_name: item.database?.database_name,
+    }));
+
+    return {
+      data: list,
+      // Best-effort: avoid undercounting (used only for async pagination UX).
+      totalCount: Math.max(...counts, 0),
+    };
+  } catch (error) {
+    const errorMessage = getErrorMessage(await getClientErrorObject(error));
+    throw new Error(errorMessage);
+  }
 };
 
 const DatasetSelect = ({
@@ -105,7 +179,7 @@ const DatasetSelect = ({
       value={value}
       options={loadDatasetOptionsCallback}
       onChange={onChange}
-      optionFilterProps={['table_name']}
+      optionFilterProps={['table_name', 'schema', 'database_name']}
       notFoundContent={t('No compatible datasets found')}
       placeholder={t('Select a dataset')}
     />

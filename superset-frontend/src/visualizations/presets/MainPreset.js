@@ -82,6 +82,9 @@ import { HandlebarsChartPlugin } from '@superset-ui/plugin-chart-handlebars';
 import { FilterPlugins } from 'src/constants';
 import AgGridTableChartPlugin from '@superset-ui/plugin-chart-ag-grid-table';
 import TimeTableChartPlugin from '../TimeTable';
+import WbTableActionsChartPlugin, {
+  WB_TABLE_ACTIONS_VIZ_TYPE,
+} from '../WbTableActions';
 
 export default class MainPreset extends Preset {
   constructor() {
@@ -135,6 +138,9 @@ export default class MainPreset extends Preset {
         new PivotTableChartPluginV2().configure({ key: VizType.PivotTable }),
         new RoseChartPlugin().configure({ key: VizType.Rose }),
         new TableChartPlugin().configure({ key: VizType.Table }),
+        new WbTableActionsChartPlugin().configure({
+          key: WB_TABLE_ACTIONS_VIZ_TYPE,
+        }),
         new TimePivotChartPlugin().configure({ key: VizType.TimePivot }),
         new TimeTableChartPlugin().configure({ key: VizType.TimeTable }),
         new WordCloudChartPlugin().configure({ key: VizType.WordCloud }),

@@ -45,7 +45,45 @@ export interface ContextMenuFilters {
     groupbyFieldName: string;
     adhocFilterFieldName?: string;
   };
+  rowActions?: {
+    actions: ContextMenuRowAction[];
+  };
 }
+
+export type ContextMenuRowActionInputType =
+  | 'int'
+  | 'float'
+  | 'string'
+  | 'bool'
+  | 'select';
+
+export type ContextMenuRowActionInputOption = {
+  value: string | number;
+  label?: string;
+};
+
+export type ContextMenuRowActionInput = {
+  name: string;
+  type: ContextMenuRowActionInputType | (string & {});
+  required?: boolean;
+  label?: string;
+  /**
+   * Optional help text to display alongside the input in the execution modal.
+   */
+  help?: string;
+  min?: number;
+  max?: number;
+  options?: ContextMenuRowActionInputOption[];
+  default?: unknown;
+};
+
+export type ContextMenuRowAction = {
+  action_id: string;
+  title?: string;
+  execute_url?: string;
+  context: Record<string, unknown>;
+  inputs?: ContextMenuRowActionInput[];
+};
 
 export enum AppSection {
   Explore = 'EXPLORE',

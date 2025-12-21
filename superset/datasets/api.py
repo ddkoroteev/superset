@@ -104,7 +104,12 @@ class DatasetRestApi(BaseSupersetModelRestApi):
     resource_name = "dataset"
     allow_browser_login = True
     class_permission_name = "Dataset"
-    method_permission_name = MODEL_API_RW_METHOD_PERMISSION_MAP
+    method_permission_name = {
+        **MODEL_API_RW_METHOD_PERMISSION_MAP,
+        # Use the existing Dataset `can_show` permission for this custom endpoint
+        # to avoid introducing a new permission requirement for chart creators.
+        "get_wb_row_actions": "show",
+    }
     include_route_methods = RouteMethod.REST_MODEL_VIEW_CRUD_SET | {
         RouteMethod.EXPORT,
         RouteMethod.IMPORT,
@@ -117,6 +122,7 @@ class DatasetRestApi(BaseSupersetModelRestApi):
         "get_or_create_dataset",
         "warm_up_cache",
         "get_drill_info",
+        "get_wb_row_actions",
     }
     list_columns = [
         "id",
@@ -1361,6 +1367,64 @@ class DatasetRestApi(BaseSupersetModelRestApi):
             self.show_outer_default_load,
         )
         return self.response(200, result=dataset_schema.dump(dataset))
+
+    @expose("/<int:pk>/wb_row_actions/", methods=("GET",))
+    @protect()
+    @safe
+    @statsd_metrics
+    @event_logger.log_this_with_context(
+        action=lambda self,
+        *args,
+        **kwargs: f"{self.__class__.__name__}.get_wb_row_actions",
+        log_to_statsd=False,
+    )
+    def get_wb_row_actions(self, pk: int, **kwargs: Any) -> Response:
+        """
+        Return the globally allowed WB row actions for a dataset.
+        """
+        import json
+
+        from superset.exceptions import SupersetSecurityException
+        from superset.wb_row_actions.models import WbRowAction
+
+        dataset = self.datamodel.session.query(SqlaTable).filter(SqlaTable.id == pk).one_or_none()
+        if not dataset:
+            return self.response_404()
+
+        try:
+            security_manager.raise_for_access(datasource=dataset)
+        except SupersetSecurityException as ex:
+            return self.response_403(message=ex.message)
+
+        actions = (
+            self.datamodel.session.query(WbRowAction)
+            .filter(WbRowAction.dataset_id == pk, WbRowAction.enabled.is_(True))
+            .order_by(WbRowAction.action_id.asc())
+            .all()
+        )
+
+        def safe_json_list(value: str | None) -> list[Any]:
+            if not value:
+                return []
+            try:
+                loaded = json.loads(value)
+            except json.JSONDecodeError:
+                return []
+            return loaded if isinstance(loaded, list) else []
+
+        return self.response(
+            200,
+            result=[
+                {
+                    "action_id": a.action_id,
+                    "title": a.title,
+                    "execute_url": a.execute_url,
+                    "required_context": safe_json_list(a.required_context),
+                    "inputs": safe_json_list(a.inputs),
+                }
+                for a in actions
+            ],
+        )
 
     @staticmethod
     def render_dataset_fields(

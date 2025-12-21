@@ -245,6 +245,9 @@ class SupersetAppInitializer:  # pylint: disable=too-many-public-methods
         appbuilder.add_api(ChartDataRestApi)
         appbuilder.add_api(CssTemplateRestApi)
         appbuilder.add_api(ThemeRestApi)
+        from superset.wb_row_actions.api import WbRowActionRestApi
+
+        appbuilder.add_api(WbRowActionRestApi)
         appbuilder.add_api(CurrentUserRestApi)
         appbuilder.add_api(UserRestApi)
         appbuilder.add_api(DashboardFilterStateRestApi)
@@ -395,6 +398,17 @@ class SupersetAppInitializer:  # pylint: disable=too-many-public-methods
             category="Manage",
             category_label=_("Manage"),
             category_icon="",
+        )
+        from superset.views.wb_row_actions import WbRowActionsView
+
+        appbuilder.add_view(
+            WbRowActionsView,
+            "Row actions",
+            href="WbRowActionsView.list",
+            label=_("Row actions"),
+            category="Manage",
+            category_label=_("Manage"),
+            icon="fa-bolt",
         )
 
         appbuilder.add_view(

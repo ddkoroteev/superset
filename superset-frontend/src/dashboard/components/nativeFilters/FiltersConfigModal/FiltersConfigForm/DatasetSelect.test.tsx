@@ -56,6 +56,15 @@ const DATASETS = [
 
 const mockOnChange = jest.fn();
 
+beforeEach(() => {
+  // loadDatasetOptions can query the database API to resolve matching databases
+  // before fetching datasets by relation. Default to an empty database match.
+  fetchMock.get('glob:*/api/v1/database/*', {
+    result: [],
+    count: 0,
+  });
+});
+
 afterEach(() => {
   fetchMock.restore();
   jest.clearAllMocks();
@@ -206,6 +215,10 @@ test('includes table_name field in option data structure', async () => {
 test('uses API count instead of filteredResult.length', async () => {
   supersetGetCache.clear();
   fetchMock.restore();
+  fetchMock.get('glob:*/api/v1/database/*', {
+    result: [],
+    count: 0,
+  });
   fetchMock.get('glob:*/api/v1/dataset/*', {
     result: [
       {
@@ -233,6 +246,10 @@ test('uses API count instead of filteredResult.length', async () => {
 test('returns total count from API when data is filtered', async () => {
   supersetGetCache.clear();
   fetchMock.restore();
+  fetchMock.get('glob:*/api/v1/database/*', {
+    result: [],
+    count: 0,
+  });
 
   fetchMock.get('glob:*/api/v1/dataset/*', {
     result: [

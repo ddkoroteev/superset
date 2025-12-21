@@ -1,0 +1,50 @@
+---
+description: Lania Superset fork – agent rules (keep close to upstream, implement customizations safely)
+globs:
+  - "superset/**/*.py"
+  - "superset-frontend/**/*.{ts,tsx,js,jsx}"
+  - "superset-frontend/plugins/**/*.{ts,tsx,js,jsx}"
+  - "docker/**/*"
+  - ".github/**/*"
+alwaysApply: true
+---
+
+# Lania Superset fork — Agent Rules
+
+These rules complement `superset/.cursor/rules/dev-standard.mdc` and focus on **how to work safely in this fork**.
+
+## Keep the fork close to upstream
+
+- **Prefer minimal diffs**: avoid broad refactors, mass formatting, or drive-by dependency bumps.
+- **Sync strategy**: use `upstream` as the source of truth; prefer **fast-forward** merges where possible.
+- **Avoid long-lived divergence**: keep changes scoped and well-isolated to reduce conflict surface when updating from upstream.
+
+## Where to implement custom behavior
+
+- **Backend configuration**:
+  - Prefer `superset_config.py` (or `docker/pythonpath_dev/superset_config.py` for local docker dev) over editing core defaults.
+  - Use `FEATURE_FLAGS` for gating behavior.
+  - Use `COMMON_BOOTSTRAP_OVERRIDES_FUNC` to expose **non-secret** config to the frontend.
+- **Frontend**:
+  - Prefer adding code in `superset-frontend/src/` or in a specific plugin under `superset-frontend/plugins/`.
+  - Keep changes **type-safe** and aligned with existing patterns (see dev-standard rule).
+
+## Chart plugin customizations (focus: table plugins)
+
+When adding user-configurable behavior to a chart plugin:
+- **Controls** go in `controlPanel.tsx`
+- **Types** go in `types.ts` (extend `FormData` and `TransformedProps` explicitly)
+- **Derivations** go in `transformProps.ts` (keep it pure: no network, no side effects)
+- **UI interaction** goes in the chart component (e.g. `TableChart.tsx`)
+- **Tests**: prefer **unit tests** next to the plugin (Jest), keep them focused and stable.
+
+## Security and data handling
+
+- **Do not leak data**: never expose secrets via bootstrap; avoid emitting full row payloads unless explicitly required.
+- **Eventing to host apps**: prefer strict origin checks and allowlists of emitted fields/columns.
+
+## Operational conventions (repo hygiene)
+
+- Keep `package-lock.json` / python requirements changes only when required by the task.
+- If you introduce a feature flag, ensure the frontend and backend are consistent about the flag name and how it’s read.
+

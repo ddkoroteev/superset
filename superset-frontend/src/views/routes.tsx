@@ -68,6 +68,13 @@ const ThemeList = lazy(
   () => import(/* webpackChunkName: "ThemeList" */ 'src/pages/ThemeList'),
 );
 
+const WbRowActionsList = lazy(
+  () =>
+    import(
+      /* webpackChunkName: "WbRowActionsList" */ 'src/pages/WbRowActionsList'
+    ),
+);
+
 const DashboardList = lazy(
   () =>
     import(/* webpackChunkName: "DashboardList" */ 'src/pages/DashboardList'),
@@ -234,6 +241,10 @@ export const routes: Routes = [
   {
     path: '/theme/list/',
     Component: ThemeList,
+  },
+  {
+    path: '/wb_row_actions/list/',
+    Component: WbRowActionsList,
   },
   {
     path: '/annotationlayer/list/',
